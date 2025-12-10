@@ -6,8 +6,8 @@ import 'package:provider/provider.dart';
 
 class DetailScreen extends StatefulWidget {
   final Movie movie;
-
-  const DetailScreen({super.key, required this.movie});
+  final String heroTag;
+  const DetailScreen({super.key, required this.movie, required this.heroTag});
 
   @override
   State<DetailScreen> createState() => _DetailScreenState();
@@ -268,35 +268,43 @@ class _DetailScreenState extends State<DetailScreen>
         onPressed: () => Navigator.pop(context),
       ),
       flexibleSpace: FlexibleSpaceBar(
-        background: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (_movieDetail!.poster != 'N/A')
-              CachedNetworkImage(
-                imageUrl: _movieDetail!.poster,
-                fit: BoxFit.cover,
-                placeholder:
-                    (context, url) => Container(color: Colors.grey[900]),
-                errorWidget:
-                    (context, url, error) => Container(
-                      color: Colors.grey[900],
-                      child: const Icon(Icons.movie, size: 80),
-                    ),
-              ),
-            Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.transparent,
-                    const Color(0xFF0F0F0F).withOpacity(0.7),
-                    const Color(0xFF0F0F0F),
-                  ],
+        background: Hero(
+          tag: widget.heroTag,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (_movieDetail!.poster != 'N/A')
+                CachedNetworkImage(
+                  imageUrl: _movieDetail!.poster,
+                  fit: BoxFit.cover,
+                  placeholder:
+                      (context, url) => Container(color: Colors.grey[900]),
+                  errorWidget:
+                      (context, url, error) => Container(
+                        color: Colors.grey[900],
+                        child: const Icon(Icons.movie, size: 80),
+                      ),
+                )
+              else
+                Container(
+                  color: Colors.grey[900],
+                  child: const Icon(Icons.movie, size: 80),
+                ),
+              Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.transparent,
+                      const Color(0xFF0F0F0F).withOpacity(0.7),
+                      const Color(0xFF0F0F0F),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

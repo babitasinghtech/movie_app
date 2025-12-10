@@ -50,6 +50,7 @@ class _MovieGridItemState extends State<MovieGridItem>
 
   @override
   Widget build(BuildContext context) {
+    final heroTag = 'movie-${widget.movie.imdbID}-${widget.index}';
     return FadeTransition(
       opacity: _fadeAnimation,
       child: ScaleTransition(
@@ -64,7 +65,7 @@ class _MovieGridItemState extends State<MovieGridItem>
               PageRouteBuilder(
                 pageBuilder:
                     (context, animation, secondaryAnimation) =>
-                        DetailScreen(movie: widget.movie),
+                        DetailScreen(movie: widget.movie, heroTag: heroTag),
                 transitionsBuilder: (
                   context,
                   animation,
@@ -87,7 +88,8 @@ class _MovieGridItemState extends State<MovieGridItem>
             );
           },
           child: Hero(
-            tag: 'movie-${widget.movie.imdbID}',
+            tag: heroTag,
+
             child: Container(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(12),
