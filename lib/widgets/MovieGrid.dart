@@ -56,8 +56,8 @@ class _MovieGridItemState extends State<MovieGridItem>
         scale: _scaleAnimation,
         child: GestureDetector(
           onTap: () {
-            print('🎬 Movie clicked: ${widget.movie.title}');
-            print('🎬 IMDB ID: ${widget.movie.imdbID}');
+            print(' Movie clicked: ${widget.movie.title}');
+            print(' IMDB ID: ${widget.movie.imdbID}');
 
             Navigator.push(
               context,
@@ -137,7 +137,7 @@ class _MovieGridItemState extends State<MovieGridItem>
                           color: Colors.white38,
                         ),
                       ),
-                    // Gradient overlay - lighter for better visibility
+                    // Gradient overlay
                     Container(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(

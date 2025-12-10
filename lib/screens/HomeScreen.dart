@@ -614,7 +614,7 @@ class _HomeScreenState extends State<HomeScreen>
                   borderRadius: BorderRadius.circular(16),
                 ),
                 title: const Text(
-                  '✅ API Test Success',
+                  'API Test Success',
                   style: TextStyle(color: Colors.green),
                 ),
                 content: Text(
@@ -647,7 +647,7 @@ class _HomeScreenState extends State<HomeScreen>
                 borderRadius: BorderRadius.circular(16),
               ),
               title: const Text(
-                '❌ API Test Failed',
+                'API Test Failed',
                 style: TextStyle(color: Colors.red),
               ),
               content: Text(

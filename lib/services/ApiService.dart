@@ -45,7 +45,6 @@ class ApiService {
 
   Future<MovieDetail> getMovieDetail(String imdbID) async {
     try {
-      print('═══════════════════════════════════════');
       print('API: Fetching details');
       print('API: IMDB ID = $imdbID');
 
@@ -64,7 +63,6 @@ class ApiService {
 
       print('API: Response Status = ${response.statusCode}');
       print(' API: Response Body = ${response.body}');
-      print('═══════════════════════════════════════');
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);

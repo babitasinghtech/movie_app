@@ -46,26 +46,23 @@ class _DetailScreenState extends State<DetailScreen>
 
   Future<void> _loadMovieDetails() async {
     try {
-      print('═══════════════════════════════════════');
-      print('🎬 Starting to load details');
-      print('🎬 IMDB ID: ${widget.movie.imdbID}');
-      print('🎬 Movie Title: ${widget.movie.title}');
-      print('🎬 Movie Year: ${widget.movie.year}');
-      print('═══════════════════════════════════════');
+      print(' Starting to load details');
+      print('IMDB ID: ${widget.movie.imdbID}');
+      print(' Movie Title: ${widget.movie.title}');
+      print(' Movie Year: ${widget.movie.year}');
 
       final provider = Provider.of<MovieProvider>(context, listen: false);
 
-      print('📡 Calling provider.getMovieDetail...');
+      print('Calling provider.getMovieDetail...');
       final detail = await provider.getMovieDetail(widget.movie.imdbID);
 
-      print('✅ Got response from provider');
-      print('✅ Detail Title: ${detail.title}');
-      print('✅ Detail Year: ${detail.year}');
-      print('✅ Detail Plot: ${detail.plot}');
-      print('═══════════════════════════════════════');
+      print(' Got response from provider');
+      print(' Detail Title: ${detail.title}');
+      print(' Detail Year: ${detail.year}');
+      print('Detail Plot: ${detail.plot}');
 
       if (!mounted) {
-        print('⚠️ Widget not mounted, returning...');
+        print('Widget not mounted, returning...');
         return;
       }
 
@@ -74,19 +71,16 @@ class _DetailScreenState extends State<DetailScreen>
         _isLoading = false;
       });
 
-      print('✅ State updated, starting animation');
+      print('State updated, starting animation');
       _controller.forward();
-      print('✅ Details loaded successfully!');
-      print('═══════════════════════════════════════');
+      print(' Details loaded successfully!');
     } catch (e, stackTrace) {
-      print('═══════════════════════════════════════');
-      print('❌ ERROR loading details:');
-      print('❌ Error: $e');
-      print('❌ Stack trace: $stackTrace');
-      print('═══════════════════════════════════════');
+      print(' ERROR loading details:');
+      print(' Error: $e');
+      print(' Stack trace: $stackTrace');
 
       if (!mounted) {
-        print('⚠️ Widget not mounted, returning...');
+        print(' Widget not mounted, returning...');
         return;
       }
 

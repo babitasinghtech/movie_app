@@ -42,7 +42,7 @@ class MovieProvider with ChangeNotifier {
     notifyListeners();
 
     try {
-      print('🔄 Starting search for: $query'); // Debug log
+      print('Starting search for: $query'); // Debug log
 
       // Try to get from cache first
       if (!fromCache) {
@@ -97,7 +97,7 @@ class MovieProvider with ChangeNotifier {
 
   Future<MovieDetail> getMovieDetail(String imdbID) async {
     try {
-      print('🎬 Getting movie detail for: $imdbID'); // Debug log
+      print('Getting movie detail for: $imdbID'); // Debug log
 
       // Try to get from local database first
       final cachedDetail = await _dbHelper.getMovieDetail(imdbID);
