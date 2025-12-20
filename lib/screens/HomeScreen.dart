@@ -15,7 +15,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
-  late AnimationController _animationController;
+  late AnimationController animationController;
   late Animation<double> _fadeAnimation;
 
   final GlobalKey<ScaffoldState> scaffoldKey = GlobalKey<ScaffoldState>();
@@ -23,7 +23,6 @@ class _HomeScreenState extends State<HomeScreen>
   final ApiService apiService = ApiService();
   final DatabaseHelper dbHelper = DatabaseHelper.instance;
 
-  // State variables
   List<Movie> _movies = [];
   bool isLoading = false;
   String errorMessage = '';
@@ -33,14 +32,13 @@ class _HomeScreenState extends State<HomeScreen>
   void initState() {
     super.initState();
 
-    // Initialize animation
-    _animationController = AnimationController(
+    animationController = AnimationController(
       duration: const Duration(milliseconds: 600),
       vsync: this,
     );
 
     _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _animationController, curve: Curves.easeIn),
+      CurvedAnimation(parent: animationController, curve: Curves.easeIn),
     );
 
     loadLastSearch();
@@ -48,7 +46,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   void dispose() {
-    _animationController.dispose();
+    animationController.dispose();
     super.dispose();
   }
 
@@ -78,46 +76,30 @@ class _HomeScreenState extends State<HomeScreen>
     });
 
     try {
-      print('Starting search for: $query');
-
-      // Try to get from cache first
       if (!fromCache) {
         final cachedMovies = await dbHelper.getCachedSearchResults(query);
 
         if (cachedMovies != null && cachedMovies.isNotEmpty) {
-          print('Loaded from cache: ${cachedMovies.length} movies');
-
           setState(() {
             _movies = cachedMovies;
             isLoading = false;
           });
 
-          _animationController.forward();
-
-          // Refresh from API in background
-          _refreshSearchInBackground(query);
+          animationController.forward();
+          refreshSearchInBackground(query);
           return;
         }
       }
-
-      // Fetch from API
-      // print('Fetching from API...');
       final movies = await apiService.searchMovies(query);
-      print('API returned ${movies.length} movies');
-
-      // Cache the results
       await dbHelper.cacheSearchResults(query, movies);
-      // print('Cached results');
 
       setState(() {
         _movies = movies;
         isLoading = false;
       });
 
-      _animationController.forward();
+      animationController.forward();
     } catch (e) {
-      print('Search error: $e');
-
       setState(() {
         errorMessage = e.toString().replaceAll('Exception: ', '');
         _movies = [];
@@ -126,7 +108,7 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
-  Future<void> _refreshSearchInBackground(String query) async {
+  Future<void> refreshSearchInBackground(String query) async {
     try {
       final freshMovies = await apiService.searchMovies(query);
       await dbHelper.cacheSearchResults(query, freshMovies);
