@@ -9,16 +9,16 @@ class ShimmerGrid extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 16),
       children: [
-        _buildShimmerRow(),
+        buildShimmerRow(),
         const SizedBox(height: 24),
-        _buildShimmerRow(),
+        buildShimmerRow(),
         const SizedBox(height: 24),
-        _buildShimmerRow(),
+        buildShimmerRow(),
       ],
     );
   }
 
-  Widget _buildShimmerRow() {
+  Widget buildShimmerRow() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

@@ -1,47 +1,33 @@
 import 'package:flutter/material.dart';
-import 'package:movie_app/providers/MovieProvider.dart';
-import 'package:provider/provider.dart';
 import 'dart:async';
 
 class SearchBarWidget extends StatefulWidget {
-  const SearchBarWidget({super.key});
+  final Function(String) onSearch;
+
+  const SearchBarWidget({super.key, required this.onSearch});
 
   @override
   State<SearchBarWidget> createState() => _SearchBarWidgetState();
 }
 
 class _SearchBarWidgetState extends State<SearchBarWidget> {
-  final TextEditingController _controller = TextEditingController();
-  final FocusNode _focusNode = FocusNode();
-  Timer? _debounce;
-
-  @override
-  void initState() {
-    super.initState();
-    // Load last search query
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final provider = Provider.of<MovieProvider>(context, listen: false);
-      if (provider.currentSearch.isNotEmpty) {
-        _controller.text = provider.currentSearch;
-      }
-    });
-  }
+  final TextEditingController controller = TextEditingController();
+  final FocusNode focusNode = FocusNode();
+  Timer? debounce;
 
   @override
   void dispose() {
-    _controller.dispose();
-    _focusNode.dispose();
-    _debounce?.cancel();
+    controller.dispose();
+    focusNode.dispose();
+    debounce?.cancel();
     super.dispose();
   }
 
-  void _onSearchChanged(String query) {
-    if (_debounce?.isActive ?? false) _debounce!.cancel();
+  void onSearchChanged(String query) {
+    if (debounce?.isActive ?? false) debounce!.cancel();
 
-    _debounce = Timer(const Duration(milliseconds: 500), () {
-      if (query.isNotEmpty) {
-        Provider.of<MovieProvider>(context, listen: false).searchMovies(query);
-      }
+    debounce = Timer(const Duration(milliseconds: 500), () {
+      widget.onSearch(query);
     });
   }
 
@@ -62,31 +48,21 @@ class _SearchBarWidgetState extends State<SearchBarWidget> {
           ],
         ),
         child: TextField(
-          controller: _controller,
-          focusNode: _focusNode,
-          onChanged: _onSearchChanged,
+          controller: controller,
+          focusNode: focusNode,
+          onChanged: onSearchChanged,
           style: const TextStyle(color: Colors.white, fontSize: 16),
           decoration: InputDecoration(
-            hintText: 'Search movies, series, episodes...',
-            hintStyle: TextStyle(
-              color: Colors.white.withOpacity(0.4),
-              fontSize: 16,
-            ),
-            prefixIcon: const Icon(
-              Icons.search,
-              color: Color.fromARGB(255, 244, 239, 240),
-              size: 24,
-            ),
+            hintText: 'Search movies',
+            hintStyle: TextStyle(color: Colors.white, fontSize: 16),
+            prefixIcon: const Icon(Icons.search, color: Colors.white, size: 24),
             suffixIcon:
-                _controller.text.isNotEmpty
+                controller.text.isNotEmpty
                     ? IconButton(
                       icon: const Icon(Icons.clear, color: Colors.white54),
                       onPressed: () {
-                        _controller.clear();
-                        Provider.of<MovieProvider>(
-                          context,
-                          listen: false,
-                        ).searchMovies('');
+                        controller.clear();
+                        widget.onSearch('');
                         setState(() {});
                       },
                     )
@@ -104,10 +80,7 @@ class _SearchBarWidgetState extends State<SearchBarWidget> {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
-              borderSide: const BorderSide(
-                color: Color.fromARGB(255, 227, 220, 220),
-                width: 2,
-              ),
+              borderSide: const BorderSide(color: Colors.white, width: 2),
             ),
             filled: true,
             fillColor: Colors.transparent,

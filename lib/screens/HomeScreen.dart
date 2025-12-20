@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:movie_app/model/movie.dart';
-import 'package:movie_app/providers/MovieProvider.dart';
+import 'package:movie_app/services/ApiService.dart';
+import 'package:movie_app/services/DatabaseHelper.dart';
 import 'package:movie_app/widgets/MovieGrid.dart';
 import 'package:movie_app/widgets/SearchBar.dart';
 import 'package:movie_app/widgets/ShimmerGrid.dart';
-import 'package:provider/provider.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -17,12 +17,23 @@ class _HomeScreenState extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
   late AnimationController _animationController;
   late Animation<double> _fadeAnimation;
-  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+
+  final GlobalKey<ScaffoldState> scaffoldKey = GlobalKey<ScaffoldState>();
+
+  final ApiService apiService = ApiService();
+  final DatabaseHelper dbHelper = DatabaseHelper.instance;
+
+  // State variables
+  List<Movie> _movies = [];
+  bool isLoading = false;
+  String errorMessage = '';
+  String currentSearch = '';
 
   @override
   void initState() {
     super.initState();
 
+    // Initialize animation
     _animationController = AnimationController(
       duration: const Duration(milliseconds: 600),
       vsync: this,
@@ -32,11 +43,7 @@ class _HomeScreenState extends State<HomeScreen>
       CurvedAnimation(parent: _animationController, curve: Curves.easeIn),
     );
 
-    // Load last search on app start
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      Provider.of<MovieProvider>(context, listen: false).loadLastSearch();
-      _animationController.forward();
-    });
+    loadLastSearch();
   }
 
   @override
@@ -45,100 +52,147 @@ class _HomeScreenState extends State<HomeScreen>
     super.dispose();
   }
 
+  Future<void> loadLastSearch() async {
+    try {
+      final lastQuery = await dbHelper.getLastSearchQuery();
+      if (lastQuery != null && lastQuery.isNotEmpty) {
+        await searchMovies(lastQuery, fromCache: true);
+      }
+    } catch (e) {}
+  }
+
+  Future<void> searchMovies(String query, {bool fromCache = false}) async {
+    if (query.isEmpty) {
+      setState(() {
+        _movies = [];
+        errorMessage = '';
+        currentSearch = '';
+      });
+      return;
+    }
+
+    setState(() {
+      isLoading = true;
+      errorMessage = '';
+      currentSearch = query;
+    });
+
+    try {
+      print('Starting search for: $query');
+
+      // Try to get from cache first
+      if (!fromCache) {
+        final cachedMovies = await dbHelper.getCachedSearchResults(query);
+
+        if (cachedMovies != null && cachedMovies.isNotEmpty) {
+          print('Loaded from cache: ${cachedMovies.length} movies');
+
+          setState(() {
+            _movies = cachedMovies;
+            isLoading = false;
+          });
+
+          _animationController.forward();
+
+          // Refresh from API in background
+          _refreshSearchInBackground(query);
+          return;
+        }
+      }
+
+      // Fetch from API
+      // print('Fetching from API...');
+      final movies = await apiService.searchMovies(query);
+      print('API returned ${movies.length} movies');
+
+      // Cache the results
+      await dbHelper.cacheSearchResults(query, movies);
+      // print('Cached results');
+
+      setState(() {
+        _movies = movies;
+        isLoading = false;
+      });
+
+      _animationController.forward();
+    } catch (e) {
+      print('Search error: $e');
+
+      setState(() {
+        errorMessage = e.toString().replaceAll('Exception: ', '');
+        _movies = [];
+        isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _refreshSearchInBackground(String query) async {
+    try {
+      final freshMovies = await apiService.searchMovies(query);
+      await dbHelper.cacheSearchResults(query, freshMovies);
+      if (currentSearch == query && mounted) {
+        setState(() {
+          _movies = freshMovies;
+        });
+      }
+    } catch (e) {
+      print('Background refresh error: $e');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      key: _scaffoldKey,
-      drawer: _buildDrawer(),
+      key: scaffoldKey,
+      drawer: buildDrawer(),
       body: SafeArea(
         child: Column(
           children: [
-            _buildHeader(),
-            const SearchBarWidget(),
-            _buildResultsInfo(),
-            Expanded(
-              child: Consumer<MovieProvider>(
-                builder: (context, provider, child) {
-                  if (provider.isLoading && provider.movies.isEmpty) {
-                    return const ShimmerGrid();
-                  }
-
-                  if (provider.errorMessage.isNotEmpty) {
-                    return _buildErrorWidget(provider.errorMessage);
-                  }
-
-                  if (provider.movies.isEmpty) {
-                    return _buildEmptyState();
-                  }
-
-                  return FadeTransition(
-                    opacity: _fadeAnimation,
-                    child: ListView(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      children: [
-                        _buildMovieRow(
-                          'Trending Now',
-                          provider.movies,
-                          Colors.red,
-                        ),
-                        const SizedBox(height: 20),
-                        _buildMovieRow(
-                          'Popular Movies',
-                          provider.movies,
-                          Colors.orange,
-                        ),
-                        const SizedBox(height: 20),
-                        _buildMovieRow(
-                          'Recently Added',
-                          provider.movies,
-                          Colors.blue,
-                        ),
-                        const SizedBox(height: 20),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
+            buildHeader(),
+            SearchBarWidget(onSearch: searchMovies),
+            buildResultsInfo(),
+            Expanded(child: buildContent()),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildResultsInfo() {
-    return Consumer<MovieProvider>(
-      builder: (context, provider, child) {
-        if (provider.movies.isEmpty || provider.currentSearch.isEmpty) {
-          return const SizedBox.shrink();
-        }
+  Widget buildContent() {
+    if (isLoading && _movies.isEmpty) {
+      return const ShimmerGrid();
+    }
 
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-          child: Row(
-            children: [
-              Text(
-                '${provider.movies.length} results for "${provider.currentSearch}"',
-                style: TextStyle(
-                  color: Colors.white.withOpacity(0.6),
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+    if (errorMessage.isNotEmpty) {
+      return buildErrorWidget(errorMessage);
+    }
+
+    if (_movies.isEmpty) {
+      return buildEmptyState();
+    }
+
+    return FadeTransition(
+      opacity: _fadeAnimation,
+      child: ListView(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        children: [
+          buildMovieRow('Trending Now', _movies, Colors.red),
+          const SizedBox(height: 20),
+          buildMovieRow('Popular Movies', _movies, Colors.orange),
+          const SizedBox(height: 20),
+          buildMovieRow('Recently Added', _movies, Colors.blue),
+          const SizedBox(height: 20),
+        ],
+      ),
     );
   }
 
-  Widget _buildHeader() {
+  Widget buildHeader() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          // Left side - Browse & Movie text
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -165,49 +219,13 @@ class _HomeScreenState extends State<HomeScreen>
               ),
             ],
           ),
-
           Row(
             children: [
-              // Container(
-              //   margin: const EdgeInsets.only(right: 8),
-              //   decoration: BoxDecoration(
-              //     color: Colors.orange.withOpacity(0.2),
-              //     borderRadius: BorderRadius.circular(10),
-              //     border: Border.all(
-              //       color: Colors.orange.withOpacity(0.5),
-              //       width: 1,
-              //     ),
-              //   ),
-              //   child: IconButton(
-              //     icon: const Icon(
-              //       Icons.play_arrow,
-              //       color: Colors.orange,
-              //       size: 24,
-              //     ),
-              //     onPressed: () {
-              //       // Quick test - load Harry Potter directly
-              //       final provider = Provider.of<MovieProvider>(
-              //         context,
-              //         listen: false,
-              //       );
-              //       provider.searchMovies('batman');
-              //     },
-              //     tooltip: 'Quick Search Test',
-              //   ),
-              // ),
               Container(
-                // decoration: BoxDecoration(
-                //   color: const Color(0xFF1A1A1A),
-                //   borderRadius: BorderRadius.circular(12),
-                //   border: Border.all(
-                //     color: Colors.white.withOpacity(0.1),
-                //     width: 1,
-                //   ),
-                // ),
                 child: IconButton(
                   icon: const Icon(Icons.menu, color: Colors.white, size: 26),
                   onPressed: () {
-                    _scaffoldKey.currentState?.openDrawer();
+                    scaffoldKey.currentState?.openDrawer();
                   },
                 ),
               ),
@@ -218,7 +236,7 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  Widget _buildMovieRow(String title, List<Movie> movies, Color accentColor) {
+  Widget buildMovieRow(String title, List<Movie> movies, Color accentColor) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -244,28 +262,6 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
               ),
               const Spacer(),
-              TextButton(
-                onPressed: () {},
-                style: TextButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  minimumSize: const Size(50, 30),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: Row(
-                  children: [
-                    Text(
-                      'See All',
-                      style: TextStyle(
-                        color: accentColor,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Icon(Icons.arrow_forward_ios, color: accentColor, size: 12),
-                  ],
-                ),
-              ),
             ],
           ),
         ),
@@ -291,223 +287,29 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  Widget _buildDrawer() {
-    return Drawer(
-      backgroundColor: const Color(0xFF0F0F0F),
-      child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Drawer Header
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    const Color(0xFFE50914),
-                    const Color(0xFFE50914).withOpacity(0.7),
-                  ],
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.movie_outlined,
-                      color: Color(0xFFE50914),
-                      size: 32,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Movie Explorer',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Discover amazing films',
-                    style: TextStyle(
-                      color: Colors.white.withOpacity(0.8),
-                      fontSize: 14,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            // Menu Items
-            _buildDrawerItem(
-              icon: Icons.home,
-              title: 'Home',
-              onTap: () {
-                Navigator.pop(context);
-              },
-            ),
-            _buildDrawerItem(
-              icon: Icons.movie_filter,
-              title: 'Movies',
-              onTap: () {
-                Navigator.pop(context);
-              },
-            ),
-            _buildDrawerItem(
-              icon: Icons.tv,
-              title: 'TV Series',
-              onTap: () {
-                Navigator.pop(context);
-              },
-            ),
-            _buildDrawerItem(
-              icon: Icons.favorite,
-              title: 'Favorites',
-              onTap: () {
-                Navigator.pop(context);
-              },
-            ),
-            _buildDrawerItem(
-              icon: Icons.history,
-              title: 'Watch History',
-              onTap: () {
-                Navigator.pop(context);
-              },
-            ),
-            const Divider(
-              color: Colors.white12,
-              height: 32,
-              thickness: 1,
-              indent: 20,
-              endIndent: 20,
-            ),
-            _buildDrawerItem(
-              icon: Icons.settings,
-              title: 'Settings',
-              onTap: () {
-                Navigator.pop(context);
-              },
-            ),
-            _buildDrawerItem(
-              icon: Icons.info_outline,
-              title: 'About',
-              onTap: () {
-                Navigator.pop(context);
-                _showAboutDialog();
-              },
-            ),
-            _buildDrawerItem(
-              icon: Icons.bug_report,
-              title: 'Test API',
-              onTap: () {
-                Navigator.pop(context);
-                _testAPI();
-              },
-            ),
-            const Spacer(),
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: Text(
-                'Version 1.0.0',
-                style: TextStyle(
-                  color: Colors.white.withOpacity(0.4),
-                  fontSize: 12,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget buildResultsInfo() {
+    if (_movies.isEmpty || currentSearch.isEmpty) {
+      return const SizedBox.shrink();
+    }
 
-  Widget _buildDrawerItem({
-    required IconData icon,
-    required String title,
-    required VoidCallback onTap,
-  }) {
-    return ListTile(
-      leading: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: const Color(0xFF1A1A1A),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Icon(icon, color: const Color(0xFFE50914), size: 22),
-      ),
-      title: Text(
-        title,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 16,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
-      onTap: onTap,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-    );
-  }
-
-  void _showAboutDialog() {
-    showDialog(
-      context: context,
-      builder:
-          (context) => AlertDialog(
-            backgroundColor: const Color(0xFF1A1A1A),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      child: Row(
+        children: [
+          Text(
+            '${_movies.length} results for "$currentSearch"',
+            style: TextStyle(
+              color: Colors.white.withOpacity(0.6),
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
             ),
-            title: const Text(
-              'About Movie Explorer',
-              style: TextStyle(color: Colors.white),
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'A beautiful movie search app built with Flutter.',
-                  style: TextStyle(color: Colors.white.withOpacity(0.8)),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Features:',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '• Search movies and series\n'
-                  '• View detailed information\n'
-                  '• Offline caching\n'
-                  '• Beautiful animations',
-                  style: TextStyle(color: Colors.white.withOpacity(0.8)),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text(
-                  'Close',
-                  style: TextStyle(color: Color(0xFFE50914)),
-                ),
-              ),
-            ],
           ),
+        ],
+      ),
     );
   }
 
-  Widget _buildEmptyState() {
+  Widget buildEmptyState() {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -525,7 +327,7 @@ class _HomeScreenState extends State<HomeScreen>
             child: Icon(
               Icons.search,
               size: 80,
-              color: const Color(0xFFE50914).withOpacity(0.5),
+              color: const Color.fromARGB(255, 255, 255, 255).withOpacity(0.5),
             ),
           ),
           const SizedBox(height: 24),
@@ -540,7 +342,7 @@ class _HomeScreenState extends State<HomeScreen>
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 40),
             child: Text(
-              'Start typing to discover amazing films and series',
+              'Start typing to discover amazing films',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: Colors.white.withOpacity(0.5),
@@ -553,7 +355,7 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  Widget _buildErrorWidget(String message) {
+  Widget buildErrorWidget(String message) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32.0),
@@ -587,84 +389,65 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  void _testAPI() async {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder:
-          (context) => const Center(
-            child: CircularProgressIndicator(color: Color(0xFFE50914)),
-          ),
-    );
-
-    try {
-      // Test search API
-      final provider = Provider.of<MovieProvider>(context, listen: false);
-      await provider.searchMovies('harry');
-
-      Navigator.pop(context); // Close loading
-
-      if (provider.movies.isNotEmpty) {
-        showDialog(
-          context: context,
-          builder:
-              (context) => AlertDialog(
-                backgroundColor: const Color(0xFF1A1A1A),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
+  Widget buildDrawer() {
+    return Drawer(
+      backgroundColor: const Color(0xFF0F0F0F),
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    const Color.fromARGB(255, 82, 144, 154),
+                    const Color.fromARGB(255, 143, 247, 167).withOpacity(0.7),
+                  ],
                 ),
-                title: const Text(
-                  'API Test Success',
-                  style: TextStyle(color: Colors.green),
-                ),
-                content: Text(
-                  'Found ${provider.movies.length} movies!\n\nFirst movie:\n${provider.movies[0].title}\n(${provider.movies[0].year})',
-                  style: TextStyle(color: Colors.white.withOpacity(0.8)),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text(
-                      'Close',
-                      style: TextStyle(color: Color(0xFFE50914)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    child: const Icon(
+                      Icons.movie_filter,
+                      color: Color.fromARGB(255, 47, 111, 110),
+                      size: 32,
                     ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Movie Explorer',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Discover amazing films',
+                    style: TextStyle(color: Colors.white, fontSize: 14),
                   ),
                 ],
               ),
-        );
-      } else {
-        throw Exception('No movies found');
-      }
-    } catch (e) {
-      Navigator.pop(context); // Close loading
-
-      showDialog(
-        context: context,
-        builder:
-            (context) => AlertDialog(
-              backgroundColor: const Color(0xFF1A1A1A),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              title: const Text(
-                'API Test Failed',
-                style: TextStyle(color: Colors.red),
-              ),
-              content: Text(
-                'Error: $e\n\nPlease check:\n1. Internet connection\n2. Android permissions\n3. Console logs',
-                style: TextStyle(color: Colors.white.withOpacity(0.8)),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text(
-                    'Close',
-                    style: TextStyle(color: Color(0xFFE50914)),
-                  ),
-                ),
-              ],
             ),
-      );
-    }
+            const SizedBox(height: 16),
+            const Spacer(),
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Text(
+                'Version 1.0.0',
+                style: TextStyle(
+                  color: Colors.white.withOpacity(0.4),
+                  fontSize: 12,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
